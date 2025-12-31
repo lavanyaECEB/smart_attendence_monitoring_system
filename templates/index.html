@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Attendance</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(to right, #1168cb, #4eaadf);
+            color: #170707;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        h1 {
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 8px rgba(0,0,0,0.3);
+        }
+
+        #video {
+            border: 4px solid #fff;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            margin-bottom: 15px;
+            display: none; /* hidden initially */
+        }
+
+        input[type="text"] {
+            padding: 10px;
+            border-radius: 8px;
+            border: none;
+            width: 200px;
+            margin-bottom: 20px;
+            outline: none;
+        }
+
+        button {
+            background-color: #ff5e62;
+            border: none;
+            color: #120909;
+            padding: 12px 20px;
+            margin: 5px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        button:hover {
+            background-color: #ff2a2a;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        #status {
+            margin-top: 20px;
+            font-size: 1.2em;
+            font-weight: bold;
+            text-align: center;
+            padding: 10px 20px;
+            background-color: rgba(15, 5, 5, 0.2);
+            border-radius: 10px;
+            min-width: 250px;
+        }
+
+        canvas {
+            display: none;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #motionWait {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.4);
+            padding: 15px 25px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Smart Attendance System</h1>
+
+    <div class="container">
+        <p id="motionWait">⏳ Waiting for motion... </p>
+
+        <video id="video" width="320" height="240" autoplay></video>
+
+        <input type="text" id="userId" placeholder="Enter User ID for registration">
+
+        <div>
+            <button onclick="captureAndRegister()">Register Face</button>
+            <button onclick="captureAndLogin()">Mark Attendance</button>
+        </div>
+
+        <p id="status"></p>
+        <canvas id="canvas" width="320" height="240"></canvas>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const motionWait = document.getElementById('motionWait');
+
+        // Delay webcam activation by 5 seconds
+        setTimeout(() => {
+            motionWait.style.display = "none";
+            video.style.display = "block";
+
+            navigator.mediaDevices.getUserMedia({ video: true })
+                .then(stream => { video.srcObject = stream; })
+                .catch(err => { alert("Camera access denied: " + err); });
+        }, 5000);
+
+        function captureImage() {
+            const canvas = document.getElementById('canvas');
+            const context = canvas.getContext('2d');
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL('image/jpeg');
+        }
+
+        function captureAndRegister() {
+            const userId = document.getElementById('userId').value.trim();
+            if (!userId) { 
+                alert("Enter User ID"); 
+                return; 
+            }
+
+            document.getElementById('status').innerText = "Processing registration...";
+            const image = captureImage();
+            fetch('/register_face', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: userId, images: [image] })
+            })
+            .then(res => res.json())
+            .then(data => { 
+                document.getElementById('status').innerText = data.msg || data.error || "Error registering"; 
+            })
+            .catch(err => { 
+                console.error(err); 
+                document.getElementById('status').innerText = "Registration failed"; 
+            });
+        }
+
+        function captureAndLogin() {
+            document.getElementById('status').innerText = "Checking face, please wait...";
+            const image = captureImage();
+            fetch('/face_login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: image })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.ok) {
+                    document.getElementById('status').innerText = `Hello ${data.user}, attendance marked!`;
+                } else {
+                    document.getElementById('status').innerText = data.error || "Face not recognized";
+                }
+            })
+            .catch(err => { 
+                console.error(err); 
+                document.getElementById('status').innerText = "Login failed"; 
+            });
+        }
+    </script>
+</body>
+</html>
